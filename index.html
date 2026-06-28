@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Слоты</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --gold: #e2c074;
+    --gold-light: #f7e6b0;
+    --gold-dark: #9c7332;
+    --machine: #3a281a;
+    --machine-2: #241710;
+    --reel-bg: #f4e8cc;
+    --symH: clamp(58px, 19vw, 92px);
+    --accent: #c0562b;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(circle at 50% 0%, #4a3422 0%, #2a1c10 55%, #160d07 100%);
+    color: #fff;
+    user-select: none;
+  }
+
+  .wrap {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .title {
+    font-size: clamp(22px, 7vw, 34px);
+    font-weight: 800;
+    letter-spacing: 2px;
+    background: linear-gradient(180deg, var(--gold-light), var(--gold) 50%, var(--gold-dark));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 2px 0 rgba(0,0,0,.25);
+    text-transform: uppercase;
+  }
+
+  /* brand plate on the machine itself */
+  .brand {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 12px;
+  }
+  .brand-logo {
+    height: clamp(56px, 16vw, 84px);
+    width: auto;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--gold-dark), 0 4px 12px rgba(0,0,0,.5);
+  }
+  .brand-fallback {
+    font-size: clamp(15px, 4.5vw, 20px);
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--gold);
+  }
+
+  /* ---- machine + lever live in one row ---- */
+  .stage {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .machine {
+    position: relative;
+    background: linear-gradient(160deg, var(--machine), var(--machine-2));
+    border: 4px solid var(--gold);
+    border-radius: 22px;
+    padding: 16px;
+    box-shadow:
+      0 0 0 4px var(--gold-dark),
+      0 18px 40px rgba(0,0,0,.55),
+      inset 0 2px 12px rgba(255,255,255,.08);
+  }
+
+  .display {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 14px;
+    background: #120a22;
+    box-shadow: inset 0 4px 14px rgba(0,0,0,.7);
+  }
+
+  .reel {
+    width: var(--symH);
+    height: calc(var(--symH) * 3);
+    overflow: hidden;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #fff, var(--reel-bg));
+    position: relative;
+    box-shadow: inset 0 0 0 2px rgba(0,0,0,.15);
+  }
+  /* fade top/bottom so symbols appear to roll in/out */
+  .reel::before, .reel::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0;
+    height: 28%;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .reel::before { top: 0;    background: linear-gradient(180deg, rgba(0,0,0,.28), transparent); }
+  .reel::after  { bottom: 0; background: linear-gradient(0deg,   rgba(0,0,0,.28), transparent); }
+
+  .strip {
+    display: flex;
+    flex-direction: column;
+    will-change: transform;
+  }
+  .strip.blur { filter: blur(1.5px); }
+
+  .symbol {
+    height: var(--symH);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(var(--symH) * 0.6);
+    line-height: 1;
+  }
+
+  /* center payline highlight */
+  .payline {
+    position: absolute;
+    left: 6px; right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: var(--symH);
+    border-top: 3px solid var(--accent);
+    border-bottom: 3px solid var(--accent);
+    border-radius: 6px;
+    box-shadow: 0 0 12px rgba(226,59,59,.6);
+    pointer-events: none;
+    z-index: 3;
+    opacity: .5;
+  }
+  .machine.win .payline {
+    border-color: var(--gold);
+    box-shadow: 0 0 20px var(--gold);
+    opacity: 1;
+    animation: pulse .5s ease-in-out 4 alternate;
+  }
+  @keyframes pulse { to { box-shadow: 0 0 34px var(--gold); } }
+
+  /* ---- lever ---- */
+  .lever {
+    width: 46px;
+    position: relative;
+    cursor: pointer;
+    align-self: center;
+    height: calc(var(--symH) * 3 + 32px);
+  }
+  .lever-track {
+    position: absolute;
+    left: 50%;
+    top: 8px;
+    transform: translateX(-50%);
+    width: 10px;
+    height: 70%;
+    background: linear-gradient(90deg, #555, #999, #555);
+    border-radius: 6px;
+  }
+  .lever-base {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 42px;
+    height: 22px;
+    background: linear-gradient(180deg, #888, #333);
+    border-radius: 8px;
+    box-shadow: 0 3px 8px rgba(0,0,0,.5);
+  }
+  .lever-knob {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    transform: translate(-50%, 0);
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffb27a, var(--accent) 55%, #7a2f12);
+    box-shadow: 0 4px 10px rgba(0,0,0,.5), inset 0 2px 4px rgba(255,255,255,.4);
+    transition: top .12s ease;
+  }
+  .lever.pulled .lever-knob { top: 62%; }
+
+  .hint {
+    font-size: 13px;
+    opacity: .65;
+    height: 18px;
+  }
+
+  .btn {
+    border: none;
+    border-radius: 14px;
+    padding: 12px 26px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #1a0f2e;
+    background: linear-gradient(180deg, var(--gold-light), var(--gold));
+    box-shadow: 0 6px 0 var(--gold-dark), 0 8px 16px rgba(0,0,0,.4);
+    cursor: pointer;
+    transition: transform .08s, box-shadow .08s;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--gold-dark); }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  .stats { font-size: 14px; opacity: .8; }
+  .stats b { color: var(--gold); }
+
+  /* falling emoji on win */
+  .confetti {
+    position: fixed;
+    top: -40px;
+    font-size: 26px;
+    pointer-events: none;
+    z-index: 50;
+    animation: fall linear forwards;
+  }
+  @keyframes fall {
+    to { transform: translateY(110vh) rotate(360deg); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="title">Кайфудин</div>
+
+    <div class="stage">
+      <div class="machine" id="machine">
+        <div class="brand">
+          <img class="brand-logo" src="logo.png" alt="Кайфудин"
+               onerror="this.outerHTML='<span class=\'brand-fallback\'>🐷 КАЙФУДИН · 777</span>'" />
+        </div>
+        <div class="display" id="display">
+          <div class="reel"><div class="strip"></div></div>
+          <div class="reel"><div class="strip"></div></div>
+          <div class="reel"><div class="strip"></div></div>
+          <div class="payline"></div>
+        </div>
+      </div>
+
+      <div class="lever" id="lever" title="Дёрни рычаг">
+        <div class="lever-track"></div>
+        <div class="lever-knob"></div>
+        <div class="lever-base"></div>
+      </div>
+    </div>
+
+    <div class="hint" id="hint">Дёрни рычаг или нажми «Крутить»</div>
+    <button class="btn" id="spinBtn">Крутить</button>
+    <div class="stats">Спинов: <b id="spins">0</b> · Джекпотов: <b id="jackpots">0</b></div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  // --- Telegram integration (optional, no-op outside Telegram) ---
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) {
+    try { tg.ready(); tg.expand(); } catch (e) {}
+  }
+  function haptic(kind) {
+    try {
+      if (!tg || !tg.HapticFeedback) return;
+      if (kind === "win") tg.HapticFeedback.notificationOccurred("success");
+      else tg.HapticFeedback.impactOccurred("medium");
+    } catch (e) {}
+  }
+
+  var SYMBOLS = ["🐷", "🥟", "🍜", "🍗", "🍖", "🌶️", "🍚", "7️⃣"];
+  var VISIBLE = 3;          // symbols visible per reel
+  var FILLER = 28;          // random symbols spun past before landing
+  var BASE_MS = 1900;       // first reel spin time
+  var STEP_MS = 420;        // each next reel stops a bit later
+
+  var reels = Array.prototype.map.call(
+    document.querySelectorAll(".strip"),
+    function (strip) {
+      return { strip: strip, viewport: strip.parentElement, count: 0 };
+    }
+  );
+
+  var machine = document.getElementById("machine");
+  var lever   = document.getElementById("lever");
+  var spinBtn = document.getElementById("spinBtn");
+  var hintEl  = document.getElementById("hint");
+  var spinsEl = document.getElementById("spins");
+  var jackEl  = document.getElementById("jackpots");
+
+  var spinning = false;
+  var spins = 0, jackpots = 0;
+
+  function rand(n) { return Math.floor(Math.random() * n); }
+  function randSym() { return SYMBOLS[rand(SYMBOLS.length)]; }
+
+  // Build a strip whose LAST 3 symbols are `final` (top, middle, bottom).
+  function buildStrip(reel, final) {
+    var cells = [];
+    for (var i = 0; i < FILLER; i++) cells.push(randSym());
+    cells = cells.concat(final);
+    reel.count = cells.length;
+    reel.strip.innerHTML = cells
+      .map(function (s) { return '<div class="symbol">' + s + "</div>"; })
+      .join("");
+  }
+
+  function spinReel(reel, final, duration) {
+    buildStrip(reel, final);
+    reel.strip.classList.add("blur");
+    reel.strip.style.transition = "none";
+    reel.strip.style.transform = "translateY(0)";
+    // force reflow so the reset transform applies before the animated one
+    void reel.strip.offsetHeight;
+
+    var symH = reel.strip.firstChild.getBoundingClientRect().height;
+    var offset = (reel.count - VISIBLE) * symH;
+
+    requestAnimationFrame(function () {
+      reel.strip.style.transition =
+        "transform " + duration + "ms cubic-bezier(.16,.84,.30,1)";
+      reel.strip.style.transform = "translateY(" + -offset + "px)";
+    });
+
+    setTimeout(function () {
+      reel.strip.classList.remove("blur");
+      haptic("tick");
+    }, duration);
+  }
+
+  function spin() {
+    if (spinning) return;
+    spinning = true;
+    spinBtn.disabled = true;
+    machine.classList.remove("win");
+    hintEl.textContent = "Крутим…";
+    haptic("tick");
+
+    spins++;
+    spinsEl.textContent = spins;
+
+    var middles = [];
+    var maxDuration = 0;
+
+    reels.forEach(function (reel, i) {
+      var final = [randSym(), randSym(), randSym()];
+      middles.push(final[1]); // middle row = payline
+      var duration = BASE_MS + i * STEP_MS;
+      maxDuration = Math.max(maxDuration, duration);
+      spinReel(reel, final, duration);
+    });
+
+    setTimeout(function () {
+      finish(middles);
+    }, maxDuration + 120);
+  }
+
+  function finish(middles) {
+    spinning = false;
+    spinBtn.disabled = false;
+
+    var allMatch = middles[0] === middles[1] && middles[1] === middles[2];
+    if (allMatch) {
+      jackpots++;
+      jackEl.textContent = jackpots;
+      machine.classList.add("win");
+      hintEl.textContent = "🎉 КАЙФ! ДЖЕКПОТ " + middles[0] + middles[0] + middles[0];
+      haptic("win");
+      celebrate();
+    } else {
+      var two =
+        middles[0] === middles[1] ||
+        middles[1] === middles[2] ||
+        middles[0] === middles[2];
+      hintEl.textContent = two ? "Почти! Ещё разок?" : "Не повезло — крути снова!";
+    }
+  }
+
+  function celebrate() {
+    var emojis = ["🎉", "✨", "🥟", "🐷", "⭐"];
+    for (var i = 0; i < 26; i++) {
+      var c = document.createElement("div");
+      c.className = "confetti";
+      c.textContent = emojis[rand(emojis.length)];
+      c.style.left = rand(100) + "vw";
+      c.style.animationDuration = (1.2 + Math.random() * 1.3) + "s";
+      c.style.animationDelay = (Math.random() * 0.4) + "s";
+      document.body.appendChild(c);
+      (function (el) { setTimeout(function () { el.remove(); }, 3200); })(c);
+    }
+  }
+
+  // --- controls ---
+  function pullAndSpin() {
+    if (spinning) return;
+    lever.classList.add("pulled");
+    setTimeout(function () { lever.classList.remove("pulled"); }, 220);
+    spin();
+  }
+
+  lever.addEventListener("click", pullAndSpin);
+  spinBtn.addEventListener("click", spin);
+  document.addEventListener("keydown", function (e) {
+    if (e.code === "Space" || e.code === "Enter") {
+      e.preventDefault();
+      spin();
+    }
+  });
+
+  // initial random faces
+  reels.forEach(function (reel) {
+    buildStrip(reel, [randSym(), randSym(), randSym()]);
+    var symH = reel.strip.firstChild.getBoundingClientRect().height;
+    reel.strip.style.transform =
+      "translateY(" + -((reel.count - VISIBLE) * symH) + "px)";
+  });
+})();
+</script>
+</body>
+</html>
